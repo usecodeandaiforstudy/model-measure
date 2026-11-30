@@ -37,6 +37,8 @@ MODULES = [
     "test_tradeoff",
     "test_integration",
     "test_batch_delta",
+    "test_ambiguity",
+    "test_manifold",
 ]
 
 

@@ -1,4 +1,28 @@
 # 更新日志（CHANGELOG）
+## 未发布（1.2.0）—— 逐批 Δ 与歧义下界
+
+### 新增
+- `capacity_lens.batch_delta`：逐批数据的代价记账，以及训练期的在线仪表。
+  `per_batch_delta`（Δ(b) = 只用该批训练的解在探针集上的损失 - 全集解）、`delta_summary`（均值/标准差/
+  变异系数/极值）、`rank_batches`、`select_batches`（high/low/middle/random 分层，确定性）、
+  `online_step_delta`（每步 `-lr * <g_probe, g_b>`）、`track_probe`、`probe_signal`。
+  实测：CV 0.213 且可复现；等大小等熵下高 Δ 比低 Δ 高 +0.0107；类内难样本比易样本高 +0.0552；
+  按 Δ 加权**比随机更差**（0.8712 vs 0.8752）；在线值与真实探针损失的秩相关 -0.969，
+  但它是**仪表**，不是坏数据探测器。
+- `capacity_lens.ambiguity`：库中**唯一无条件**的界。若评测集中真正歧义的样本占 `eta`，则对**任何**模型
+  `P_e >= eta/2`；另附 `accuracy_ceiling` 与 `check_floor` 审计。在 `eta = 0.0 ... 0.6` 的注入设置中
+  **7/7** 成立。不需要对模型、优化器或假设空间做任何假设。
+- 文档：`docs/batch_delta`、`docs/delta-decomposition`、`docs/ambiguity`（含 `_cn`），每篇都带
+  「能声明 / 不能声明」两张表。
+
+### 变更
+- `__version__` 为 `1.2.0`。**未修改任何现有实现**：扩展只追加导出。
+- `tests/run_all.py` 多注册两个测试模块。
+
+### 说明
+- 零损失流形分解 `Δ = Δ_sel + Δ_approx` 是恒等式，但"两项各自由自己那一侧干预控制"这个断言**被否证**
+  （45 次运行、95% CI 下 18 个比较只有 1 个干净）。探针测得的 Δ 把可实现收益高估 4–5 倍。
+
 ## 未发布（1.1.0）—— 损失单位的扩展
 
 ### 新增
@@ -117,6 +141,13 @@
 - `looseness(rib, k_wall) = ln(k_wall) / rib`：可证界比墙低多少。
 - `preflight_report(..., r_ib=...)` 现在还返回 `k_wall` 与 `looseness`，新增 `practical_wall` 条目，
   并把墙追加到判定字符串里。
+
+- `capacity_lens.manifold`：`decompose_delta`（选择项 + 逼近项，是恒等式，并返回
+  `independent_terms_supported=False`，因为独立性已被否证：18 个比较只有 1 个干净）、
+  `band_tolerance`、`corrected_gain`（探针测得的收益高估真实收益 4–5 倍）。
+- `capacity_lens.represent` 新增 `window_from_trace`（把实测轨迹变成适用窗口）与
+  `subset_stationarity`（`rho'` 的对偶）。报告现在会写明默认 100 步窗口的来源，并说明它
+  **不是**调用方模型的性质。
 
 ### Changed
 - `kv_storage_capacity` 从 `CANDIDATE` 改为 `PARTIALLY VERIFIED`：存储层与逐 token 流量机制

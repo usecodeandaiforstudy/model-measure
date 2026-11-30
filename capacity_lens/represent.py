@@ -14,9 +14,12 @@ from __future__ import annotations
 
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
-__all__ = ["calibrate_threshold", "subset_rho_prime", "align_report", "selftest"]
+__all__ = ["calibrate_threshold", "subset_rho_prime", "align_report", "window_from_trace",
+           "subset_stationarity", "selftest"]
 
 WINDOW_STEPS = 100
+WINDOW_MEASURED_ON = "MNIST + small MLP, this repository (R104)"
+STATIONARITY_MEASURED_ON = "probe-measured Delta overstates realisable gain by 4-5x (R119)"
 TAU_FLOOR = 2.0
 Q95_MULT = 1.5
 MIN_BASELINES = 10
@@ -95,9 +98,14 @@ def align_report(aligns: Mapping[str, float], baseline: Iterable[float], *,
         "calibration": cal,
         "validity": {
             "window_steps": window_steps,
+            "window_source": ("caller" if window_steps != WINDOW_STEPS else "repository default"),
+            "window_measured_on": WINDOW_MEASURED_ON,
             "what_it_predicts": "cost of using the subset, not the benefit of choosing it",
             "note": ("rank correlation with post-retraining loss is 0.900 up to about 100 steps and 0.600 by "
                      "1000 steps; always state the optimisation budget"),
+            "caveat": ("window_steps defaults to 100, which was MEASURED IN THIS REPOSITORY on MNIST with a small "
+                       "MLP. It is not a property of your model. Call window_from_trace(...) with your own "
+                       "measurements to replace it."),
         },
         "boundaries": [
             "no absolute threshold: the measured within-kind discrimination does not support a yes/no verdict",
@@ -119,3 +127,62 @@ def selftest() -> Dict[str, object]:
 
 if __name__ == "__main__":
     print(selftest())
+
+
+def window_from_trace(budgets: Sequence[float], rhos: Sequence[float], *, threshold: float = 0.9
+                      ) -> Dict[str, object]:
+    """Turn a MEASURED trace into the validity window, instead of trusting the repository default of 100.
+
+    The caller sweeps the retraining budget, records the rank correlation between the signal and the final loss at
+    each budget, and passes the two aligned sequences here. The window is the largest budget whose correlation is
+    still at or above `threshold`; with no such budget the result is None and `ok` is False.
+
+    Measured shape in this repository (MNIST, small MLP): 0.900 at 0-100 steps, 0.800 at 300, 0.600 at 1000.
+    """
+    bs = [float(b) for b in budgets]
+    rs = [float(r) for r in rhos]
+    if len(bs) != len(rs):
+        raise ValueError("budgets and rhos must have the same length")
+    if not bs:
+        raise ValueError("inputs must be non-empty")
+    if any(b < 0 for b in bs):
+        raise ValueError("budgets must be non-negative")
+    order = sorted(range(len(bs)), key=lambda i: bs[i])
+    keep = [i for i in order if rs[i] >= threshold]
+    if not keep:
+        return {"window_steps": None, "ok": False, "threshold": threshold,
+                "measured_on": "your trace", "n_points": len(bs),
+                "note": "no budget reached the threshold: the signal is not usable on this model"}
+    best = max(keep, key=lambda i: bs[i])
+    return {"window_steps": bs[best], "ok": True, "threshold": threshold,
+            "measured_on": "your trace", "n_points": len(bs),
+            "rho_at_window": rs[best], "note": None}
+
+
+def subset_stationarity(norm_full_grad_at_subset: float, baseline: Iterable[float]) -> Dict[str, object]:
+    """The DUAL of rho_prime: how far a subset-only solution sits from being stationary on the FULL loss.
+
+        S(A) = || grad L_full(theta*_A) || / median(|| grad L_full(theta*_A') ||)
+
+    rho_prime measures the subset gradient at the FULL optimum ("does this subset look like the full task");
+    this measures the full gradient at the SUBSET optimum ("is the subset solution stationary for the full task").
+    A value near 0 means the subset solution nearly is a full-space stationary point; a large value means it is
+    not, which is the normal case: a data-subset optimum is a feasible point on a manifold, not a local optimum of
+    the full problem.
+
+    The normaliser plays the same role as in rho_prime: it removes the scale of the gradient.
+    """
+    g = float(norm_full_grad_at_subset)
+    if g < 0.0 or g != g:
+        raise ValueError("gradient norm must be finite and non-negative")
+    base = sorted(float(v) for v in baseline)
+    if not base:
+        raise ValueError("baseline must be non-empty")
+    if any(v <= 0.0 for v in base):
+        raise ValueError("baseline values must be positive")
+    med = _quantile(base, 0.5)
+    ratio = g / med
+    return {"stationarity_ratio": ratio, "normaliser": med, "n_baseline": len(base),
+            "near_stationary": bool(ratio < 2.0), "units": "dimensionless",
+            "dual_of": "rho_prime",
+            "note": STATIONARITY_MEASURED_ON}

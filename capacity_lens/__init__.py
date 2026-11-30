@@ -104,17 +104,25 @@ __version__ = "1.2.0"
 
 # --- extension (1.1.0): loss-denominated constraint cost, memorisation capacity, subset representativeness,
 # --- bit-side curves and encoder trade-offs. Separate modules; nothing above is modified.
-from . import batch_delta, bit_curves, capacity_probe, cost, represent, tradeoff  # noqa: E402
+from . import ambiguity, batch_delta, bit_curves, capacity_probe, cost, manifold, represent, tradeoff
+from .ambiguity import (accuracy_ceiling, ambiguity_floor, ambiguity_needed,  # noqa: E402
+                        check_floor, error_floor)
+from .manifold import band_tolerance, corrected_gain, decompose_delta  # noqa: E402  # noqa: E402
 from .batch_delta import (delta_summary, online_step_delta, per_batch_delta,  # noqa: E402
                           probe_signal, rank_batches, select_batches, track_probe)
 from .cost import (alignment_prior, certify_lower, cg_solve_hinv_g, constraint_cost,  # noqa: E402
                    is_constrained_local_min)
 from .capacity_probe import bisect_threshold, measure_capacity, p_fit  # noqa: E402
-from .represent import align_report, calibrate_threshold, subset_rho_prime  # noqa: E402
+from .represent import (align_report, calibrate_threshold, subset_rho_prime,  # noqa: E402
+                        subset_stationarity, window_from_trace)
 from .bit_curves import activation_curve, pruning_curve  # noqa: E402
 from .tradeoff import codec_tradeoff  # noqa: E402
 
 __all__ = list(__all__) + [
+    "manifold", "band_tolerance", "decompose_delta", "corrected_gain",
+    "window_from_trace", "subset_stationarity",
+    "ambiguity", "ambiguity_floor", "ambiguity_needed", "error_floor",
+    "accuracy_ceiling", "check_floor",
     "batch_delta", "per_batch_delta", "delta_summary", "rank_batches",
     "select_batches", "online_step_delta", "track_probe",
     "bit_curves", "capacity_probe", "cost", "represent", "tradeoff",

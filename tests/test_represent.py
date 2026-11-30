@@ -6,8 +6,9 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from capacity_lens.represent import (MIN_BASELINES, WINDOW_STEPS, align_report, calibrate_threshold,
-                                         selftest, subset_rho_prime)
+from capacity_lens.represent import (MIN_BASELINES, WINDOW_MEASURED_ON, WINDOW_STEPS, align_report,
+                                      calibrate_threshold, selftest, subset_rho_prime, subset_stationarity,
+                                      window_from_trace)
 
 
 def test_tau_floor_applies():
@@ -87,6 +88,54 @@ def test_report_custom_window():
 
 def test_selftest_passes():
     assert selftest()["ok"] is True
+
+
+def test_report_marks_repository_default_window():
+    v = align_report({"a": 1.0}, [1.0] * 12)["validity"]
+    assert v["window_source"] == "repository default"
+    assert v["window_measured_on"] == WINDOW_MEASURED_ON
+    assert "not a property of your model" in v["caveat"]
+
+
+def test_report_marks_caller_supplied_window():
+    v = align_report({"a": 1.0}, [1.0] * 12, window_steps=37)["validity"]
+    assert v["window_steps"] == 37 and v["window_source"] == "caller"
+
+
+def test_window_from_trace_picks_largest_passing_budget():
+    r = window_from_trace([0, 100, 300, 1000], [0.90, 0.90, 0.80, 0.60])
+    assert r["window_steps"] == 100.0 and r["ok"] is True
+
+
+def test_window_from_trace_none_when_nothing_passes():
+    r = window_from_trace([0, 100], [0.5, 0.4])
+    assert r["window_steps"] is None and r["ok"] is False
+
+
+def test_window_from_trace_rejects_mismatch():
+    try:
+        window_from_trace([0, 100], [0.9])
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_stationarity_ratio_is_normalised():
+    r = subset_stationarity(0.5, [0.25] * 10)
+    assert abs(r["stationarity_ratio"] - 2.0) < 1e-12 and r["dual_of"] == "rho_prime"
+
+
+def test_stationarity_near_zero_flag():
+    assert subset_stationarity(0.1, [1.0] * 5)["near_stationary"] is True
+    assert subset_stationarity(5.0, [1.0] * 5)["near_stationary"] is False
+
+
+def test_stationarity_rejects_negative():
+    try:
+        subset_stationarity(-0.1, [1.0])
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,39 @@
 # Changelog
+## Unreleased (1.2.0) -- per-batch Delta and the ambiguity floor
+
+### Added
+- `capacity_lens.batch_delta`: per-batch cost accounting for data work plus an online training meter.
+  `per_batch_delta` (Delta(b) = probe loss of a batch-only solution minus the full-pool solution),
+  `delta_summary` (mean/sd/coefficient of variation/extremes), `rank_batches`, `select_batches`
+  (high/low/middle/random strata, deterministic), `online_step_delta` (per-step `-lr * <g_probe, g_b>`),
+  `track_probe`, `probe_signal`. Measured: CV 0.213 and reproducible; stratified high-Delta beats low-Delta by
+  +0.0107 at equal size and equal class entropy; within-class hard examples beat easy ones by +0.0552;
+  weighting by Delta is **worse** than random (0.8712 vs 0.8752); the online value tracks the real probe loss
+  with Spearman -0.969 but is a meter, not a bad-data detector.
+- `capacity_lens.ambiguity`: the one **unconditional** bound in the library. If a fraction `eta` of the evaluation
+  set is genuinely ambiguous between two labels, then `P_e >= eta/2` for ANY model, plus `accuracy_ceiling` and a
+  `check_floor` audit. Held in 7/7 injection settings for `eta = 0.0 ... 0.6`. Needs no assumption about the
+  model, the optimiser or the hypothesis class.
+- Docs: `docs/batch_delta`, `docs/delta-decomposition`, `docs/ambiguity` (+ `_cn`), each with a
+  "can claim / cannot claim" pair of tables.
+
+- `capacity_lens.manifold`: `decompose_delta` (selection + approximation, an identity, with
+  `independent_terms_supported=False` because the independence claim was refuted: 1 clean
+  comparison out of 18), `band_tolerance`, and `corrected_gain` (probe-measured gains
+  overstate the real gain by 4-5x).
+- `capacity_lens.represent` gains `window_from_trace` (turn a measured trace into a validity
+  window) and `subset_stationarity` (the dual of rho'). The report now states where the default
+  window of 100 steps came from and that it is **not** a property of the caller's model.
+
+### Changed
+- `__version__` is `1.2.0`. Nothing existing was modified: the extension only appends exports.
+- `tests/run_all.py` registers two more test modules.
+
+### Notes
+- The zero-loss-manifold decomposition `Delta = Delta_sel + Delta_approx` is an identity, but the claim that the
+  two terms respond independently to their own interventions is **refuted** (1 clean comparison out of 18 over
+  45 runs with 95% CIs). Probe-measured Delta overstates the realisable gain by 4-5x.
+
 ## Unreleased (1.1.0) -- loss-denominated extension
 
 ### Added
